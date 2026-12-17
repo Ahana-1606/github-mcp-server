@@ -124,14 +124,9 @@ def list_my_repositories(limit: int = 10) -> list:
     page = 1
     all_repositories = []
 
-    while True:
-
-        # Calculate how many repositories are still required
+    while len(all_repositories) < limit:
 
         remaining = limit - len(all_repositories)
-
-        # GitHub allows a maximum of 100 per request
-
         per_page = min(100, remaining)
 
         logger.info("Fetching repository page: %s", page)
@@ -145,13 +140,9 @@ def list_my_repositories(limit: int = 10) -> list:
             }
         )
 
-        # Stop if GitHub has no more repositories
-
         if not repositories:
             logger.info("No more repositories available.")
             break
-
-        # Add current page repositories
 
         all_repositories.extend(repositories)
 
@@ -160,19 +151,14 @@ def list_my_repositories(limit: int = 10) -> list:
             len(all_repositories)
         )
 
-        # Stop once requested limit is reached
-
-        if len(all_repositories) >= limit:
-            break
-
         page += 1
+
+    all_repositories = all_repositories[:limit]
 
     logger.info(
         "Total repositories returned: %s",
         len(all_repositories)
     )
-
-    # Return required repository details
 
     return [
         {
@@ -196,10 +182,18 @@ def get_repository(owner: str, repo: str) -> dict:
 
     # Input validation
 
-    if not owner.strip() or not repo.strip():
+    if (
+        not isinstance(owner, str)
+        or not isinstance(repo, str)
+        or not owner.strip()
+        or not repo.strip()
+    ):
         raise ValueError(
-            "Owner and repository name cannot be empty."
+            "Owner and repository name must be non-empty strings."
         )
+
+    owner = owner.strip()
+    repo = repo.strip()
 
     logger.info("Fetching repository: %s/%s", owner, repo)
 
@@ -223,7 +217,119 @@ def get_repository(owner: str, repo: str) -> dict:
 
 
 # ==========================================
-# 7. RUN MCP SERVER
+# 7. TOOL: LIST REPOSITORY ISSUES
+# ==========================================
+
+@mcp.tool()
+def list_repository_issues(
+    owner: str,
+    repo: str,
+    state: str = "open",
+    limit: int = 10
+) -> list:
+    """List issues in a GitHub repository."""
+
+    # Input validation
+
+    if (
+        not isinstance(owner, str)
+        or not isinstance(repo, str)
+        or not owner.strip()
+        or not repo.strip()
+    ):
+        raise ValueError(
+            "Owner and repository name must be non-empty strings."
+        )
+
+    owner = owner.strip()
+    repo = repo.strip()
+
+    if not isinstance(state, str) or state not in ["open", "closed", "all"]:
+        raise ValueError(
+            "State must be open, closed, or all."
+        )
+
+    if not isinstance(limit, int) or isinstance(limit, bool):
+        raise ValueError("Limit must be an integer.")
+
+    if not 1 <= limit <= 500:
+        raise ValueError("Limit must be between 1 and 500.")
+
+    logger.info(
+        "Fetching %s issues from %s/%s",
+        state,
+        owner,
+        repo
+    )
+
+    # Pagination
+
+    page = 1
+    all_issues = []
+
+    while len(all_issues) < limit:
+
+        remaining = limit - len(all_issues)
+        per_page = min(100, remaining)
+
+        issues = github_request(
+            f"/repos/{owner}/{repo}/issues",
+            {
+                "state": state,
+                "per_page": per_page,
+                "page": page
+            }
+        )
+
+        if not issues:
+            logger.info("No more issues available.")
+            break
+
+        # GitHub's issues endpoint also returns pull requests.
+        # Exclude pull requests from the results.
+
+        actual_issues = [
+            issue for issue in issues
+            if "pull_request" not in issue
+        ]
+
+        all_issues.extend(actual_issues)
+
+        logger.info(
+            "Total actual issues collected: %s",
+            len(all_issues)
+        )
+
+        page += 1
+
+    all_issues = all_issues[:limit]
+
+    logger.info(
+        "Returning %s issues from %s/%s",
+        len(all_issues),
+        owner,
+        repo
+    )
+
+    return [
+        {
+            "number": issue["number"],
+            "title": issue["title"],
+            "state": issue["state"],
+            "author": issue["user"]["login"],
+            "labels": [
+                label["name"] for label in issue["labels"]
+            ],
+            "url": issue["html_url"],
+            "created_at": issue["created_at"],
+            "comments": issue["comments"]
+        }
+        for issue in all_issues
+    ]
+
+
+# ==========================================
+# 8. RUN MCP SERVER
 # ==========================================
 
 if __name__ == "__main__":

@@ -8,7 +8,6 @@ import pytest
 # 1. IMPORT SERVER MODULE
 # ==========================================
 
-# Add the src folder to Python's module search path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_PATH = PROJECT_ROOT / "src"
 
@@ -85,7 +84,7 @@ def test_list_repositories_invalid_type(limit):
 
 
 # ==========================================
-# 6. TEST PAGINATION
+# 6. TEST REPOSITORY PAGINATION
 # ==========================================
 
 def test_list_repositories_pagination(monkeypatch):
@@ -93,7 +92,6 @@ def test_list_repositories_pagination(monkeypatch):
     calls = []
 
     def mock_github_request(endpoint, params=None):
-
         calls.append(params)
 
         if params["page"] == 1:
@@ -135,7 +133,6 @@ def test_list_repositories_pagination(monkeypatch):
 def test_get_repository_success(monkeypatch):
 
     def mock_github_request(endpoint, params=None):
-
         return {
             "name": "test-repo",
             "full_name": "testuser/test-repo",
@@ -181,6 +178,6 @@ def test_get_repository_invalid_input(owner, repo):
 
     with pytest.raises(
         ValueError,
-        match="cannot be empty"
+        match="must be non-empty strings"
     ):
         server.get_repository(owner, repo)
